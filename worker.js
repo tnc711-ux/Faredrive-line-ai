@@ -39,7 +39,7 @@ async function askGemini(userText, apiKey) {
 - สำหรับคนขับ/ทีมงาน/แอดมินส่งงานโต๊ะ (fare-drive.com?ref=FD101): หาลูกค้า งานไม่ปนกัน คอมมิชชันอัตโนมัติ ค่าบริการ 199 บาท หรือตลอดชีพ 499 บาท ทดลองใช้ฟรี 3 วันเต็มที่ fare-drive.com
 - ตอบให้กระชับ สุภาพ เป็นกันเอง และตรงคำถาม`;
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
 
   try {
     const res = await fetch(url, {
