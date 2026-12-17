@@ -224,6 +224,12 @@ async function saveBookingToFirebase(b) {
   const paxNum = rawCountValue(b.passengers);
   const bagNum = rawCountValue(b.luggage);
 
+  const pickupWhen = String(b.datetime || "").trim() || "-";
+  const rawNote = String(b.note || "").trim();
+  const combinedNote = pickupWhen !== "-"
+    ? (rawNote && rawNote !== pickupWhen ? `เวลานัดรับ: ${pickupWhen} | ${rawNote}` : `เวลานัดรับ: ${pickupWhen}`)
+    : (rawNote || "-");
+
   const payload = {
     id: jobId,
     code: code,
@@ -245,8 +251,11 @@ async function saveBookingToFirebase(b) {
     driverNet: driverNet,
     expenseTerm: "รวมทั้งหมดแล้ว (รวมน้ำมัน+ทางด่วน)",
     endTime: "",
-    datetime: b.datetime || "-",
-    note: b.note || b.datetime || "-",
+    datetime: pickupWhen,
+    dateTime: pickupWhen,
+    pickupTime: pickupWhen,
+    pickupDateTime: pickupWhen,
+    note: combinedNote,
   };
 
   try {
@@ -265,16 +274,16 @@ async function saveBookingToFirebase(b) {
   }
 
   if (lang === "en") {
-    return `Booking Confirmed! Code: #${code}\nRoute: ${payload.pickup} -> ${payload.dropoff}\nDate/Time: ${payload.datetime}\nCar: ${payload.carType} (${paxNum} pax / ${bagNum} bags)\nBudget: ${budget} THB\nName/Tel: ${payload.contactName} / ${payload.contactPhone}\nOur team will coordinate and follow up shortly. Urgent: 095-4869796`;
+    return `Booking Confirmed! Code: #${code}\nRoute: ${payload.pickup} -> ${payload.dropoff}\nDate/Time: ${pickupWhen}\nCar: ${payload.carType} (${paxNum} pax / ${bagNum} bags)\nBudget: ${budget} THB\nName/Tel: ${payload.contactName} / ${payload.contactPhone}\nOur team will coordinate and follow up shortly. Urgent: 095-4869796`;
   }
   if (lang === "zh") {
-    return `预订已收到！订单号：#${code}\n路线：${payload.pickup} -> ${payload.dropoff}\n时间：${payload.datetime}\n车型：${payload.carType}（${paxNum} 人 / ${bagNum} 件行李）\n预算：${budget} 泰铢\n联系：${payload.contactName} / ${payload.contactPhone}\n团队将尽快为您协调并联系确认。紧急电话：095-4869796`;
+    return `预订已收到！订单号：#${code}\n路线：${payload.pickup} -> ${payload.dropoff}\n时间：${pickupWhen}\n车型：${payload.carType}（${paxNum} 人 / ${bagNum} 件行李）\n预算：${budget} 泰铢\n联系：${payload.contactName} / ${payload.contactPhone}\n团队将尽快为您协调并联系确认。紧急电话：095-4869796`;
   }
   if (lang === "ru") {
-    return `Бронирование принято! Код: #${code}\nМаршрут: ${payload.pickup} -> ${payload.dropoff}\nДата/время: ${payload.datetime}\nАвто: ${payload.carType} (${paxNum} пасс. / ${bagNum} баг.)\nБюджет: ${budget} THB\nКонтакт: ${payload.contactName} / ${payload.contactPhone}\nКоманда скоро свяжется с вами для подтверждения. Тел.: 095-4869796`;
+    return `Бронирование принято! Код: #${code}\nМаршрут: ${payload.pickup} -> ${payload.dropoff}\nДата/время: ${pickupWhen}\nАвто: ${payload.carType} (${paxNum} пасс. / ${bagNum} баг.)\nБюджет: ${budget} THB\nКонтакт: ${payload.contactName} / ${payload.contactPhone}\nКоманда скоро свяжется с вами для подтверждения. Тел.: 095-4869796`;
   }
 
-  return `รับจองเรียบร้อยครับ!\nรหัสการจอง: #${code}\n\nเส้นทาง: ${payload.pickup} → ${payload.dropoff}\nวัน-เวลา: ${payload.datetime}\nประเภทรถ: ${payload.carType} (${passengersDb} / กระเป๋า ${luggageDb})\nงบลูกค้า: ${budget} บาท\nชื่อ-เบอร์โทร: ${payload.contactName} (${payload.contactPhone})\n\nทีมงานได้รับข้อมูลเข้าระบบแล้วครับ จะรีบประสานงานจัดรถและติดต่อยืนยันอีกครั้ง หากด่วนโทร 095-4869796`;
+  return `รับจองเรียบร้อยครับ!\nรหัสการจอง: #${code}\n\nเส้นทาง: ${payload.pickup} → ${payload.dropoff}\nวัน-เวลา: ${pickupWhen}\nประเภทรถ: ${payload.carType} (${passengersDb} / กระเป๋า ${luggageDb})\nงบลูกค้า: ${budget} บาท\nชื่อ-เบอร์โทร: ${payload.contactName} (${payload.contactPhone})\n\nทีมงานได้รับข้อมูลเข้าระบบแล้วครับ จะรีบประสานงานจัดรถและติดต่อยืนยันอีกครั้ง หากด่วนโทร 095-4869796`;
 }
 
 async function replyToLine(replyToken, text, accessToken) {
