@@ -14,8 +14,9 @@ export default {
         if (event.type === "message" && event.message.type === "text") {
           const userText = event.message.text.trim();
           const replyToken = event.replyToken;
+          const lineUserId = event.source?.userId || "";
 
-          const aiReply = await handleMessageWithGemini(userText, env.GEMINI_API_KEY);
+          const aiReply = await handleMessageWithGemini(userText, lineUserId, env);
           const safeReply = aiReply && aiReply.trim()
             ? aiReply.trim()
             : getSystemErrorFallback(detectFallbackLang(userText));
@@ -52,7 +53,8 @@ function getSystemErrorFallback(lang) {
   return "ขออภัยครับ ขณะนี้ระบบขัดข้องชั่วคราว ติดต่อทีมงานได้ที่โทร 095-4869796 หรือ LINE @268wzoxf หรือดูรายละเอียดที่ fare-drive.com ได้เลยครับ";
 }
 
-async function handleMessageWithGemini(userText, apiKey) {
+async function handleMessageWithGemini(userText, lineUserId, env) {
+  const apiKey = env.GEMINI_API_KEY;
   const fallbackLang = detectFallbackLang(userText);
 
   if (!apiKey) {
@@ -174,7 +176,7 @@ async function handleMessageWithGemini(userText, apiKey) {
     if (jsonMatch) {
       try {
         const booking = JSON.parse(jsonMatch[0]);
-        return await saveBookingToFirebase(booking);
+        return await saveBookingToFirebase(booking, lineUserId, env);
       } catch (e) {
         console.error("JSON_PARSE_ERR:", e.message);
         return getSystemErrorFallback(bookingLangOrDefault(cleanedText, fallbackLang));
@@ -206,7 +208,49 @@ function rawCountValue(val) {
   return num || raw;
 }
 
-async function saveBookingToFirebase(b) {
+async function notifyTelegramFromLineAI(payload, env) {
+  const workerUrl =
+    env.TELEGRAM_WORKER_URL || "https://faredrive-telegram-notify.tnc711.workers.dev";
+  const appKey = env.SHARED_SECRET || "fd-secret-4865";
+
+  try {
+    const res = await fetch(workerUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-App-Key": appKey,
+      },
+      body: JSON.stringify({
+        source: "LINE_AI",
+        orderId: payload.code,
+        dateTime: payload.pickupDateTime || "-",
+        pickup: payload.pickup || "-",
+        dropoff: payload.dropoff || "-",
+        budget: Number(payload.budget || 0),
+        commission: Number(payload.commission || 0),
+        createdBy: payload.contactName || "LINE OA AI",
+        lineUserId: payload.lineUserId || "",
+        note: [
+          payload.carType && payload.carType !== "-" ? `รถ: ${payload.carType}` : null,
+          payload.passengers && payload.passengers !== "-" ? `ผู้โดยสาร: ${payload.passengers}` : null,
+          payload.luggage && payload.luggage !== "-" ? `กระเป๋า: ${payload.luggage}` : null,
+          payload.contactPhone && payload.contactPhone !== "-" ? `โทร: ${payload.contactPhone}` : null,
+          payload.contactLine && payload.contactLine !== "-" ? `LINE: ${payload.contactLine}` : null,
+          payload.note && payload.note !== "-" ? payload.note : null,
+        ].filter(Boolean).join(" | ") || "-",
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error("TELEGRAM_NOTIFY_ERR:", res.status, errText);
+    }
+  } catch (err) {
+    console.error("TELEGRAM_NOTIFY_ERR:", err.message);
+  }
+}
+
+async function saveBookingToFirebase(b, lineUserId, env) {
   const now = Date.now();
   const jobId = `job_${now}`;
   const randomNum = Math.floor(100 + Math.random() * 900);
@@ -236,6 +280,7 @@ async function saveBookingToFirebase(b) {
     createdAt: now,
     status: "new",
     source: "LINE_OA",
+    lineUserId: lineUserId || "",
     ownerRef: "",
     pkg: "",
     contactName: b.name || "-",
@@ -272,6 +317,9 @@ async function saveBookingToFirebase(b) {
   } catch (err) {
     return `${getSystemErrorFallback(lang)}\n[${err.message.slice(0, 100)}]`;
   }
+
+  // ส่งแจ้งเตือนเข้า Telegram ผ่าน Cloudflare Worker (faredrive-telegram-notify)
+  await notifyTelegramFromLineAI(payload, env);
 
   if (lang === "en") {
     return `Booking Confirmed! Code: #${code}\nRoute: ${payload.pickup} -> ${payload.dropoff}\nDate/Time: ${pickupWhen}\nCar: ${payload.carType} (${paxNum} pax / ${bagNum} bags)\nBudget: ${budget} THB\nName/Tel: ${payload.contactName} / ${payload.contactPhone}\nOur team will coordinate and follow up shortly. Urgent: 095-4869796`;
